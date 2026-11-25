@@ -1,0 +1,22 @@
+# Data files (too large for GitHub; download links are in README)
+data/raw/
+data/processed/
+*.csv
+*.zip
+
+# Secrets (API keys for the GenAI part go in .env, never on GitHub)
+.env
+
+# Python / Jupyter junk
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+venv/
+.venv/
+
+# Power BI temp files
+*.pbix.bak
+
+# OS files
+.DS_Store
+Thumbs.db
