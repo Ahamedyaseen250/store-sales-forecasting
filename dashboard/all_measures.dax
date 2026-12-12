@@ -1,0 +1,80 @@
+// ALL DASHBOARD MEASURES IN ONE GO
+// 1. In Power BI Desktop, open DAX query view (left side, 4th icon).
+// 2. Paste this whole file into the editor.
+// 3. Click "Update model with changes" at the top. All measures are added to the model.
+// 4. Click Run (or F5): the table at the bottom shows the check values.
+
+DEFINE
+    // ---------- SALES (table fact_sales) ----------
+    MEASURE fact_sales[Total Sales] = SUM ( fact_sales[sales] )
+    MEASURE fact_sales[Days] = DISTINCTCOUNT ( fact_sales[date] )
+    MEASURE fact_sales[Avg Daily Sales] = DIVIDE ( [Total Sales], [Days] )
+    MEASURE fact_sales[Avg Daily Sales LY] =
+        CALCULATE ( [Avg Daily Sales], SAMEPERIODLASTYEAR ( dim_date[date] ) )
+    MEASURE fact_sales[YoY Growth %] =
+        DIVIDE ( [Avg Daily Sales] - [Avg Daily Sales LY], [Avg Daily Sales LY] )
+    MEASURE fact_sales[Stores] = DISTINCTCOUNT ( fact_sales[store_nbr] )
+    MEASURE fact_sales[Avg Daily Sales per Store] =
+        AVERAGEX (
+            SUMMARIZE ( fact_sales, fact_sales[store_nbr], fact_sales[date] ),
+            CALCULATE ( SUM ( fact_sales[sales] ) )
+        )
+
+    // ---------- PROMOTIONS (table fact_sales) ----------
+    MEASURE fact_sales[Promo Sales] = CALCULATE ( [Total Sales], fact_sales[on_promotion] = 1 )
+    MEASURE fact_sales[Promo Share %] = DIVIDE ( [Promo Sales], [Total Sales] )
+    MEASURE fact_sales[Avg Sales on Promo] =
+        CALCULATE ( AVERAGE ( fact_sales[sales] ), fact_sales[on_promotion] = 1 )
+    MEASURE fact_sales[Avg Sales no Promo] =
+        CALCULATE ( AVERAGE ( fact_sales[sales] ), fact_sales[on_promotion] = 0 )
+    MEASURE fact_sales[Promo Lift x] = DIVIDE ( [Avg Sales on Promo], [Avg Sales no Promo] )
+
+    // ---------- FORECAST (table fact_forecast) ----------
+    MEASURE fact_forecast[Total Actual] = SUM ( fact_forecast[actual] )
+    MEASURE fact_forecast[Total Forecast] = SUM ( fact_forecast[forecast] )
+    MEASURE fact_forecast[Total Baseline] = SUM ( fact_forecast[baseline] )
+    MEASURE fact_forecast[Model WAPE] =
+        DIVIDE (
+            CALCULATE ( SUM ( fact_forecast[abs_error] ), fact_forecast[split] = "validation" ),
+            CALCULATE ( SUM ( fact_forecast[actual] ), fact_forecast[split] = "validation" )
+        )
+    MEASURE fact_forecast[Baseline WAPE] =
+        DIVIDE (
+            CALCULATE ( SUM ( fact_forecast[baseline_abs_error] ), fact_forecast[split] = "validation" ),
+            CALCULATE ( SUM ( fact_forecast[actual] ), fact_forecast[split] = "validation" )
+        )
+    MEASURE fact_forecast[Forecast Accuracy %] = IF ( ISBLANK ( [Model WAPE] ), BLANK (), 1 - [Model WAPE] )
+    MEASURE fact_forecast[Improvement vs Baseline %] = IF ( ISBLANK ( [Model WAPE] ), BLANK (), 1 - DIVIDE ( [Model WAPE], [Baseline WAPE] ) )
+    MEASURE fact_forecast[Next 16 Days Forecast] =
+        CALCULATE ( [Total Forecast], fact_forecast[split] = "future" )
+
+    // ---------- MODEL BACKTEST (table model_backtest) ----------
+    MEASURE model_backtest[Avg Baseline RMSLE] = AVERAGE ( model_backtest[baseline_RMSLE] )
+    MEASURE model_backtest[Avg Model RMSLE] = AVERAGE ( model_backtest[lgbm_RMSLE] )
+    MEASURE model_backtest[RMSLE Improvement %] = 1 - DIVIDE ( [Avg Model RMSLE], [Avg Baseline RMSLE] )
+
+    // ---------- US RETAIL 2027 (table fact_us_retail) ----------
+    MEASURE fact_us_retail[US Actual] = SUM ( fact_us_retail[actual] )
+    MEASURE fact_us_retail[US Forecast] = SUM ( fact_us_retail[forecast] )
+    MEASURE fact_us_retail[US Lower 80] = SUM ( fact_us_retail[lower_80] )
+    MEASURE fact_us_retail[US Upper 80] = SUM ( fact_us_retail[upper_80] )
+    MEASURE fact_us_retail[US 2025 Actual] = CALCULATE ( [US Actual], fact_us_retail[year] = 2025 )
+    MEASURE fact_us_retail[US 2027 Forecast] = CALCULATE ( [US Forecast], fact_us_retail[year] = 2027 )
+    MEASURE fact_us_retail[US Growth 2025 to 2027 %] =
+        DIVIDE ( [US 2027 Forecast] - [US 2025 Actual], [US 2025 Actual] )
+    MEASURE fact_us_retail[US Avg Model WAPE] = AVERAGE ( us_retail_backtest[model_WAPE] )
+    MEASURE fact_us_retail[US Avg Baseline WAPE] = AVERAGE ( us_retail_backtest[baseline_WAPE] )
+
+// Check values (expected): Total Sales 1,073,644,952 | Stores 54 | Model WAPE 0.154 |
+// Baseline WAPE 0.176 | Avg Model RMSLE 0.399 | Avg Baseline RMSLE 0.466
+EVALUATE
+ROW (
+    "Total Sales", [Total Sales],
+    "Stores", [Stores],
+    "Promo Share %", [Promo Share %],
+    "Model WAPE", [Model WAPE],
+    "Baseline WAPE", [Baseline WAPE],
+    "Avg Model RMSLE", [Avg Model RMSLE],
+    "Avg Baseline RMSLE", [Avg Baseline RMSLE],
+    "US Growth 2025 to 2027 %", [US Growth 2025 to 2027 %]
+)

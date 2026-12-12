@@ -1,0 +1,127 @@
+=====================================================================
+DAX MEASURES FOR THE STORE SALES DASHBOARD
+How to add one: Home > New measure > paste ONE measure > Enter.
+Put each group in the table named in its heading (select that table
+in the Data pane first, then click New measure).
+=====================================================================
+
+
+---------------------------------------------------------------------
+GROUP 1: SALES  (create in table: fact_sales)
+---------------------------------------------------------------------
+
+Total Sales = SUM ( fact_sales[sales] )
+
+Days = DISTINCTCOUNT ( fact_sales[date] )
+
+Avg Daily Sales = DIVIDE ( [Total Sales], [Days] )
+
+Avg Daily Sales LY =
+CALCULATE ( [Avg Daily Sales], SAMEPERIODLASTYEAR ( dim_date[date] ) )
+
+YoY Growth % =
+DIVIDE ( [Avg Daily Sales] - [Avg Daily Sales LY], [Avg Daily Sales LY] )
+
+Stores = DISTINCTCOUNT ( fact_sales[store_nbr] )
+
+Avg Daily Sales per Store =
+AVERAGEX (
+    SUMMARIZE ( fact_sales, fact_sales[store_nbr], fact_sales[date] ),
+    CALCULATE ( SUM ( fact_sales[sales] ) )
+)
+
+
+---------------------------------------------------------------------
+GROUP 2: PROMOTIONS  (create in table: fact_sales)
+---------------------------------------------------------------------
+
+Promo Sales = CALCULATE ( [Total Sales], fact_sales[on_promotion] = 1 )
+
+Promo Share % = DIVIDE ( [Promo Sales], [Total Sales] )
+
+Avg Sales on Promo =
+CALCULATE ( AVERAGE ( fact_sales[sales] ), fact_sales[on_promotion] = 1 )
+
+Avg Sales no Promo =
+CALCULATE ( AVERAGE ( fact_sales[sales] ), fact_sales[on_promotion] = 0 )
+
+Promo Lift x = DIVIDE ( [Avg Sales on Promo], [Avg Sales no Promo] )
+
+
+---------------------------------------------------------------------
+GROUP 3: FORECAST  (create in table: fact_forecast)
+---------------------------------------------------------------------
+
+Total Actual = SUM ( fact_forecast[actual] )
+
+Total Forecast = SUM ( fact_forecast[forecast] )
+
+Total Baseline = SUM ( fact_forecast[baseline] )
+
+Model WAPE =
+DIVIDE (
+    CALCULATE ( SUM ( fact_forecast[abs_error] ), fact_forecast[split] = "validation" ),
+    CALCULATE ( SUM ( fact_forecast[actual] ), fact_forecast[split] = "validation" )
+)
+
+Baseline WAPE =
+DIVIDE (
+    CALCULATE ( SUM ( fact_forecast[baseline_abs_error] ), fact_forecast[split] = "validation" ),
+    CALCULATE ( SUM ( fact_forecast[actual] ), fact_forecast[split] = "validation" )
+)
+
+Forecast Accuracy % = IF ( ISBLANK ( [Model WAPE] ), BLANK (), 1 - [Model WAPE] )
+
+Improvement vs Baseline % = IF ( ISBLANK ( [Model WAPE] ), BLANK (), 1 - DIVIDE ( [Model WAPE], [Baseline WAPE] ) )
+
+Next 16 Days Forecast =
+CALCULATE ( [Total Forecast], fact_forecast[split] = "future" )
+
+
+---------------------------------------------------------------------
+GROUP 4: MODEL BACKTEST  (create in table: model_backtest)
+---------------------------------------------------------------------
+
+Avg Baseline RMSLE = AVERAGE ( model_backtest[baseline_RMSLE] )
+
+Avg Model RMSLE = AVERAGE ( model_backtest[lgbm_RMSLE] )
+
+RMSLE Improvement % = 1 - DIVIDE ( [Avg Model RMSLE], [Avg Baseline RMSLE] )
+
+
+---------------------------------------------------------------------
+GROUP 5: US RETAIL 2027  (create in table: fact_us_retail)
+---------------------------------------------------------------------
+
+US Actual = SUM ( fact_us_retail[actual] )
+
+US Forecast = SUM ( fact_us_retail[forecast] )
+
+US Lower 80 = SUM ( fact_us_retail[lower_80] )
+
+US Upper 80 = SUM ( fact_us_retail[upper_80] )
+
+US 2025 Actual = CALCULATE ( [US Actual], fact_us_retail[year] = 2025 )
+
+US 2027 Forecast = CALCULATE ( [US Forecast], fact_us_retail[year] = 2027 )
+
+US Growth 2025 to 2027 % =
+DIVIDE ( [US 2027 Forecast] - [US 2025 Actual], [US 2025 Actual] )
+
+US Avg Model WAPE = AVERAGE ( us_retail_backtest[model_WAPE] )
+
+US Avg Baseline WAPE = AVERAGE ( us_retail_backtest[baseline_WAPE] )
+
+
+---------------------------------------------------------------------
+FORMATTING (after creating, select the measure and set in Measure tools)
+---------------------------------------------------------------------
+Whole number, thousands separator: Total Sales, Avg Daily Sales, Avg Daily Sales LY,
+    Avg Daily Sales per Store, Promo Sales, Actual, Forecast, Baseline,
+    Next 16 Days Forecast, US Actual, US Forecast, US Lower 80, US Upper 80,
+    US 2025 Actual, US 2027 Forecast
+Percentage, 1 decimal: YoY Growth %, Promo Share %, Model WAPE, Baseline WAPE,
+    Forecast Accuracy %, Improvement vs Baseline %, RMSLE Improvement %,
+    US Growth 2025 to 2027 %, US Avg Model WAPE, US Avg Baseline WAPE
+Decimal, 2 places: Promo Lift x
+Decimal, 3 places: Avg Baseline RMSLE, Avg Model RMSLE
